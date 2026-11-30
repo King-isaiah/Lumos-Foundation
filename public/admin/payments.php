@@ -92,8 +92,7 @@ Auth::requireAdmin();
   <script type="module">
     import { api } from '../assets/js/core/api.js';
     import { toast } from '../assets/js/core/toast.js';
-    // Make sure this path matches where your Pagination file actually is
-    import { Pagination } from '../assets/js/core/Pagination.js'; 
+    import { Pagination } from '../assets/js/core/pagination.js'; 
     import '../assets/js/core/layout.js';
 
     let allPayments = [];
