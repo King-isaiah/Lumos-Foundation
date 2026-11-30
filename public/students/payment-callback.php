@@ -109,7 +109,7 @@
         <div class="success-actions">
           <!-- FIXED: These should go to the students folder, so they are correct as ./ -->
           <a href="./inventory.php" class="btn-go-inventory">Go to Inventory</a>
-          <a href="./exam-room.php?attempt_id=${examId}" class="btn-start-exam">Start Exam</a>
+          
         </div>
       `;
     }
