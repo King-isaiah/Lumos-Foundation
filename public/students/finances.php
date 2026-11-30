@@ -178,7 +178,7 @@
     let allTransactions = [];
     let currentUser = null;
     let paginator = null;
-    let activeReceiptTransaction = null; // Keep track of the currently open receipt
+    let activeReceiptTransaction = null; 
 
     function renderTableRows(pageData, startIndex) {
       const tbody = document.getElementById('ledgerTableBody');
