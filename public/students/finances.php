@@ -173,7 +173,7 @@
     import { api } from '../assets/js/core/api.js';
     import { toast } from '../assets/js/core/toast.js'; 
     import '../assets/js/core/layout.js';
-    import { Pagination } from '../assets/js/core/Pagination.js'; 
+    import { Pagination } from '../assets/js/core/pagination.js'; 
 
     let allTransactions = [];
     let currentUser = null;
