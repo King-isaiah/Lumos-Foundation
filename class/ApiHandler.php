@@ -182,6 +182,8 @@ class ApiHandler {
             case 'getHistory':     $this->getUserHistory(); return;
             case 'getMyComplaints':$this->getMyComplaints(); return;
             case 'getAnalytics':   $this->getExamAnalytics(); return;
+            case 'getMyAnalytics': $this->respond(true, (new Result())->getStudentAnalytics((int)$_SESSION['user_id']), 'Analytics loaded.'); 
+                return;
             case 'getBanks': $this->respond(true, (new User())->getBankList(), 'Banks loaded.');  return;
             case 'getFinishedExams': $this->respond(true, (new Payout())->getFinishedExams(), 'Finished exams loaded.'); 
                 return;

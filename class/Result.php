@@ -97,7 +97,7 @@ class Result extends Database {
     }
 
     /**
-     * NEW: Get a list of all exams that have at least 1 submitted attempt.
+     * Get a list of all exams that have at least 1 submitted attempt.
      */
     public function getLeaderboardExams(): array {
         $sql = "SELECT 
@@ -114,9 +114,73 @@ class Result extends Database {
         return $this->fetchAll($sql);
     }
 
-    /**
-     * NEW: Get the leaderboard for a specific exam.
-     */
+    public function getStudentAnalytics(int $userId): array {
+        // 1. Subject Strengths (Average score per subject)
+        $subjects = $this->fetchAll(
+            "SELECT e.subject, AVG(a.score_percentage) as avg_score, COUNT(a.id) as exams_taken
+             FROM exam_attempts a
+             JOIN exams e ON a.exam_id = e.id
+             WHERE a.user_id = ? AND a.status = 'submitted'
+             GROUP BY e.subject
+             ORDER BY avg_score DESC",
+            [$userId]
+        );
+
+        // Format subject scores to 1 decimal place
+        foreach ($subjects as &$s) {
+            $s['avg_score'] = round((float)$s['avg_score'], 1);
+        }
+
+        // 2. Overall Stats
+        $overall = $this->fetchOne(
+            "SELECT 
+                COUNT(id) as total_exams,
+                AVG(score_percentage) as avg_score,
+                MAX(score_percentage) as highest_score,
+                SUM(duration_seconds) as total_time_spent
+             FROM exam_attempts 
+             WHERE user_id = ? AND status = 'submitted'",
+            [$userId]
+        );
+
+        $overall['avg_score'] = round((float)($overall['avg_score'] ?? 0), 1);
+        $overall['highest_score'] = round((float)($overall['highest_score'] ?? 0), 1);
+
+        // 3. Time Management Insight (Simple Logic)
+        // Compare the student's average time to the exam's duration limit
+        $timeStats = $this->fetchOne(
+            "SELECT 
+                AVG(a.duration_seconds) as avg_time_spent,
+                AVG(e.duration_minutes * 60) as avg_time_allowed
+             FROM exam_attempts a
+             JOIN exams e ON a.exam_id = e.id
+             WHERE a.user_id = ? AND a.status = 'submitted'",
+            [$userId]
+        );
+
+        $timeMessage = "You haven't taken enough exams to analyze your time management yet.";
+        
+        if ($timeStats && $timeStats['avg_time_spent'] > 0) {
+            $studentAvgMins = round($timeStats['avg_time_spent'] / 60, 1);
+            $allowedAvgMins = round($timeStats['avg_time_allowed'] / 60, 1);
+            
+            if ($studentAvgMins < $allowedAvgMins * 0.5) {
+                $timeMessage = "You tend to finish exams very quickly (avg {$studentAvgMins} mins out of {$allowedAvgMins} mins). Make sure you are double-checking your answers before submitting!";
+            } elseif ($studentAvgMins > $allowedAvgMins * 0.9) {
+                $timeMessage = "You tend to use almost the entire time limit (avg {$studentAvgMins} mins out of {$allowedAvgMins} mins). Try practicing with a timer to improve your speed.";
+            } else {
+                $timeMessage = "Your pacing is great! You finish exams in about {$studentAvgMins} minutes, well within the {$allowedAvgMins} minute limit.";
+            }
+        }
+
+        return [
+            'subjects' => $subjects,
+            'overall' => $overall,
+            'time_message' => $timeMessage,
+            'avg_time_spent_mins' => isset($studentAvgMins) ? $studentAvgMins : 0
+        ];
+    }
+
     public function getExamLeaderboard(int $examId): array {
         $sql = "SELECT 
                     a.score_percentage as score,
