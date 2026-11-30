@@ -159,14 +159,15 @@ class Exam extends Database {
         return (int)($totalRevenue * $pct);
     }
 
-    // UPDATED: Now checks if the user has paid for the exam
+    // UPDATED: Now checks if the user has paid for the exam AND if the exam has not ended
     public function getActiveExams(int $userId): array {
         return $this->fetchAll(
             "SELECT e.id, e.slug, e.title, e.subject, e.description, e.rules_text, e.price_kobo, e.duration_minutes, 
                     e.question_count, e.starts_at, e.ends_at, e.status, e.banner_url, e.prize_pool_pct,
                     (SELECT COUNT(*) FROM payments p WHERE p.exam_id = e.id AND p.user_id = ? AND p.status = 'success') as is_paid
              FROM exams e
-             WHERE e.status = 'open'
+             WHERE e.status = 'open' 
+             AND e.ends_at > NOW() /* <--- THIS IS THE NEW FIX */
              ORDER BY e.starts_at ASC",
              [$userId]
         );

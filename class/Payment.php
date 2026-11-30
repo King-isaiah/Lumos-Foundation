@@ -18,6 +18,11 @@ class Payment extends Database {
             throw new Exception('This exam is not currently open for registration.', 400);
         }
 
+        // NEW: Block payment if the exam has already ended
+        if (strtotime($exam['ends_at']) < time()) {
+            throw new Exception('This exam has already ended and is no longer available for registration.', 400);
+        }
+
         $existing = $this->fetchOne("SELECT id FROM payments WHERE user_id = ? AND exam_id = ? AND status = 'success'", [$userId, $examId]);
         if ($existing) {
             throw new Exception('You have already paid for this exam.', 400);
@@ -63,7 +68,6 @@ class Payment extends Database {
         throw new Exception('Payment verification failed.', 400);
     }
 
-    // This is the method your Admin page needs
     public function getAllPayments(): array {
         return $this->fetchAll(
             "SELECT p.*, u.first_name, u.last_name, u.email, e.title as exam_title 
@@ -98,9 +102,14 @@ class Payment extends Database {
         
         if (!$userId || !$examId) throw new Exception('User and Exam are required.', 400);
 
-        $exam = $this->fetchOne("SELECT price_kobo, status FROM exams WHERE id = ?", [$examId]);
+        $exam = $this->fetchOne("SELECT price_kobo, status, ends_at FROM exams WHERE id = ?", [$examId]);
         if (!$exam || $exam['status'] !== 'open') {
             throw new Exception('Cannot manually enroll a user in a non-active exam.', 400);
+        }
+
+        // NEW: Block manual payment if the exam has already ended
+        if (strtotime($exam['ends_at']) < time()) {
+            throw new Exception('Cannot manually enroll. This exam has already ended.', 400);
         }
 
         $existing = $this->fetchOne("SELECT id FROM payments WHERE user_id = ? AND exam_id = ? AND status = 'success'", [$userId, $examId]);
