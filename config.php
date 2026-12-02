@@ -73,4 +73,13 @@ final class Config {
             'imgbb_api_key' => $secrets['imgbb_key'] ?? 'YOUR_IMGBB_KEY',
         ];
     }
+
+    // --- NEW: AI API Keys ---
+    public static function ai(): array {
+        $secrets = self::getSecrets();
+        return [
+            'gemini_key' => $secrets['gemini_api_key'] ?? '',
+            'groq_key'   => $secrets['groq_api_key'] ?? '',
+        ];
+    }
 }

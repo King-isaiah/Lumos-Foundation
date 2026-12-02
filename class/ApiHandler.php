@@ -15,6 +15,8 @@ require_once __DIR__ . '/Dashboard.php';
 require_once __DIR__ . '/Payout.php';
 require_once __DIR__ . '/Complaint.php'; 
 require_once __DIR__ . '/Result.php';
+// NEW: Include the AI Generator
+require_once __DIR__ . '/AIGenerator.php'; 
 
 class ApiHandler {
 
@@ -76,6 +78,10 @@ class ApiHandler {
         'log_receipt'   => ['entity' => 'payments',   'method' => 'logReceiptGeneration', 'needs_user' => true],
         'verify'        => ['entity' => 'payments',   'method' => 'verifyTransaction', 'needs_user' => false],
         'update_profile' => ['entity' => 'users',     'method' => 'updateProfile', 'needs_user' => true],
+        
+        // NEW: Routes for Question AI & Bulk Import
+        'generate_ai_questions' => ['entity' => 'questions', 'method' => 'storeAIQuestions', 'needs_user' => false],
+        'bulk_import_questions' => ['entity' => 'questions', 'method' => 'bulkCreate', 'needs_user' => false],
     ];
 
     private const AUTH_TASKS = [
@@ -167,6 +173,14 @@ class ApiHandler {
                 throw new Exception('Admin privileges required.', 403);
             }
         }
+
+        // Protect the new AI routes
+        if (in_array($this->action, ['generate_ai_questions', 'bulk_import_questions'], true)) {
+            $role = $_SESSION['role'] ?? '';
+            if ($role !== 'admin' && $role !== 'super_admin') {
+                throw new Exception('Admin privileges required.', 403);
+            }
+        }
     }
 
     
@@ -216,6 +230,21 @@ class ApiHandler {
     }
 
     private function handlePost(): void {
+        // Custom handler for AI Generation
+        if ($this->action === 'generate_ai') {
+            if (empty($this->input['exam_id']) || empty($this->input['context']) || empty($this->input['count'])) {
+                throw new Exception('Missing exam_id, context, or count.', 400);
+            }
+            
+            $ai = new AIGenerator();
+            $generatedQuestions = $ai->generateQuestions($this->input['context'], (int)$this->input['count']);
+            
+            // Save them immediately
+            $result = (new Question())->storeAIQuestions((int)$this->input['exam_id'], $generatedQuestions);
+            $this->respond(true, $result, 'AI Questions generated and saved successfully.');
+            return;
+        }
+
         if (isset(self::POST_ACTION_METHODS[$this->action])) {
             $route = self::POST_ACTION_METHODS[$this->action];
             $entityClass = self::ENTITY_CLASS[$route['entity']];
@@ -229,7 +258,14 @@ class ApiHandler {
             if ($route['needs_user']) {
                 $result = $entity->$method((int)$_SESSION['user_id'], $this->input);
             } else {
-                $result = $entity->$method($this->input);
+                // For AI and Bulk import, we need to pass the exam_id first
+                if (in_array($this->action, ['generate_ai_questions', 'bulk_import_questions'])) {
+                    $examId = (int)($this->input['exam_id'] ?? 0);
+                    if (!$examId) throw new Exception('exam_id is required.', 400);
+                    $result = $entity->$method($examId, $this->input['questions'] ?? []);
+                } else {
+                    $result = $entity->$method($this->input);
+                }
             }
             
             $this->respond(true, $result, 'Action executed successfully.');

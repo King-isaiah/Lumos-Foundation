@@ -90,4 +90,72 @@ class Question extends Database {
 
         return $this->delete('exam_questions', 'id = ?', [$id]);
     }
+
+    // --- NEW: Save AI Generated Questions ---
+    public function storeAIQuestions(int $examId, array $questions): array {
+        $this->ensureExamIsDraft($examId);
+        
+        // Find the starting position
+        $maxPos = (int)$this->fetchValue("SELECT MAX(position) FROM exam_questions WHERE exam_id = ?", [$examId]);
+        $currentPos = $maxPos + 1;
+        $insertedCount = 0;
+
+        foreach ($questions as $q) {
+            // Format the options for our database structure
+            $options = [
+                ['key' => 'A', 'text' => $q['option_a']],
+                ['key' => 'B', 'text' => $q['option_b']],
+                ['key' => 'C', 'text' => $q['option_c']],
+                ['key' => 'D', 'text' => $q['option_d']]
+            ];
+
+            $this->insert('exam_questions', [
+                'exam_id'            => $examId,
+                'position'           => $currentPos,
+                'question_text'      => $q['question_text'],
+                'question_type'      => 'text',
+                'media_url'          => null,
+                'options_json'       => json_encode($options),
+                'correct_option_key' => strtoupper($q['correct_key']),
+            ]);
+            
+            $currentPos++;
+            $insertedCount++;
+        }
+
+        return ['message' => "Successfully imported {$insertedCount} AI questions."];
+    }
+
+    // --- NEW: Bulk Import from CSV/Text Arrays ---
+    public function bulkCreate(int $examId, array $questions): array {
+        $this->ensureExamIsDraft($examId);
+        
+        $maxPos = (int)$this->fetchValue("SELECT MAX(position) FROM exam_questions WHERE exam_id = ?", [$examId]);
+        $currentPos = $maxPos + 1;
+        $insertedCount = 0;
+
+        foreach ($questions as $q) {
+            $options = [
+                ['key' => 'A', 'text' => $q['option_a']],
+                ['key' => 'B', 'text' => $q['option_b']],
+                ['key' => 'C', 'text' => $q['option_c']],
+                ['key' => 'D', 'text' => $q['option_d']]
+            ];
+
+            $this->insert('exam_questions', [
+                'exam_id'            => $examId,
+                'position'           => $currentPos,
+                'question_text'      => $q['question_text'],
+                'question_type'      => 'text',
+                'media_url'          => null,
+                'options_json'       => json_encode($options),
+                'correct_option_key' => strtoupper($q['correct_key']),
+            ]);
+            
+            $currentPos++;
+            $insertedCount++;
+        }
+
+        return ['message' => "Successfully imported {$insertedCount} questions."];
+    }
 }
