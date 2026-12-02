@@ -51,7 +51,7 @@ class AIGenerator {
         if (empty($apiKey)) throw new Exception('Gemini API key not set.');
 
         // FIX 1: Updated to the stable Gemini 1.5 Flash endpoint
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" . $apiKey;
         $prompt = $this->getPrompt($context, $count);
 
         $payload = [
