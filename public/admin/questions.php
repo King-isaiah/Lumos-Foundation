@@ -24,6 +24,14 @@ Auth::requireAdmin();
     .tab-btn.active { background: #0f172a; color: white; }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
+
+    /* Template Download Button */
+    .btn-download { 
+        display: inline-block; background: #10b981; color: white; text-decoration: none; 
+        padding: 8px 15px; border-radius: 6px; font-size: 13px; font-weight: 600; 
+        margin-top: 10px; cursor: pointer; border: none; transition: 0.2s;
+    }
+    .btn-download:hover { background: #059669; }
   </style>
 </head>
 <body>
@@ -40,9 +48,9 @@ Auth::requireAdmin();
 
     <!-- TABS -->
     <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('manual')">Manual Entry</button>
-        <button class="tab-btn" onclick="switchTab('ai')">✨ AI Generator</button>
-        <button class="tab-btn" onclick="switchTab('bulk')">Bulk Import</button>
+        <button class="tab-btn active" onclick="switchTab('manual', this)">Manual Entry</button>
+        <button class="tab-btn" onclick="switchTab('ai', this)">✨ AI Generator</button>
+        <button class="tab-btn" onclick="switchTab('bulk', this)">Bulk Import</button>
     </div>
 
     <!-- TAB 1: MANUAL ENTRY -->
@@ -93,7 +101,16 @@ Auth::requireAdmin();
 
     <!-- TAB 3: BULK IMPORT -->
     <div id="tab-bulk" class="tab-content">
-        <p style="color: #475569; margin-bottom: 15px;">Upload a CSV file with the following headers: <code>question_text, option_a, option_b, option_c, option_d, correct_key</code></p>
+        <p style="color: #475569; margin-bottom: 5px;">Upload a CSV file with the following headers:</p>
+        <code style="background: #f1f5f9; padding: 5px; border-radius: 4px; display: inline-block; margin-bottom: 15px; color: #0f172a;">
+            question_text, option_a, option_b, option_c, option_d, correct_key
+        </code>
+        
+        <div class="form-group" style="background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
+            <p style="margin: 0 0 10px 0; color: #334155; font-size: 14px;">Need help formatting your file?</p>
+            <button class="btn-download" onclick="downloadCSVTemplate()">⬇ Download CSV Template</button>
+        </div>
+
         <div class="form-group">
             <label>Upload CSV</label>
             <input type="file" id="csvFile" accept=".csv">
@@ -147,15 +164,15 @@ Auth::requireAdmin();
     }
 
     // --- TAB SWITCHER ---
-    window.switchTab = (tabName) => {
+    window.switchTab = (tabName, btnElement) => {
         document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
         
-        event.target.classList.add('active');
+        btnElement.classList.add('active');
         document.getElementById(`tab-${tabName}`).classList.add('active');
     };
 
-    // --- MANUAL ENTRY LOGIC (UNTOUCHED) ---
+    // --- MANUAL ENTRY LOGIC ---
     function renderOptions() {
       optionsContainer.innerHTML = '';
       correctSelect.innerHTML = '<option value="">-- Select Correct Option --</option>';
@@ -272,7 +289,6 @@ Auth::requireAdmin();
         btn.textContent = 'Generating (This may take a moment)...';
 
         try {
-            // We call the custom 'generate_ai' endpoint we created in ApiHandler
             const res = await api('questions', 'generate_ai', { 
                 method: 'POST', 
                 body: { exam_id: parseInt(examId), context: context, count: count } 
@@ -288,6 +304,70 @@ Auth::requireAdmin();
         }
     };
 
+    // --- NEW: CSV TEMPLATE DOWNLOAD ---
+    window.downloadCSVTemplate = () => {
+        const headers = "question_text,option_a,option_b,option_c,option_d,correct_key\n";
+        const example1 = '"What is the capital of France?",London,Paris,Berlin,Madrid,B\n';
+        const example2 = '"Which of these is a fruit, not a vegetable?",Apple,Carrot,Potato,Onion,A\n';
+        
+        const csvContent = headers + example1 + example2;
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", "lumos_question_template.csv");
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    };
+
+    // --- NEW: ROBUST CSV PARSER ---
+    // This handles commas inside quotes correctly.
+    function parseCSV(text) {
+        const result = [];
+        let row = [];
+        let current = '';
+        let inQuotes = false;
+
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            const nextChar = text[i + 1];
+
+            if (char === '"') {
+                if (inQuotes && nextChar === '"') {
+                    current += '"'; // Escaped quote
+                    i++;
+                } else {
+                    inQuotes = !inQuotes; // Toggle quote state
+                }
+            } else if (char === ',' && !inQuotes) {
+                row.push(current.trim());
+                current = '';
+            } else if ((char === '\n' || char === '\r') && !inQuotes) {
+                if (current || row.length > 0) {
+                    row.push(current.trim());
+                    result.push(row);
+                    row = [];
+                    current = '';
+                }
+                if (char === '\r' && nextChar === '\n') i++;
+            } else {
+                current += char;
+            }
+        }
+        
+        // Push the last row if exists
+        if (current || row.length > 0) {
+            row.push(current.trim());
+            result.push(row);
+        }
+
+        return result;
+    }
+
     // --- BULK IMPORT LOGIC ---
     window.uploadBulk = async () => {
         const fileInput = document.getElementById('csvFile');
@@ -298,41 +378,60 @@ Auth::requireAdmin();
 
         reader.onload = async (e) => {
             const text = e.target.result;
-            const rows = text.split('\n').map(row => row.trim()).filter(row => row);
+            const parsedRows = parseCSV(text);
             
-            // Remove header row if it exists
-            if (rows[0].toLowerCase().includes('question_text')) {
-                rows.shift(); 
+            if (parsedRows.length < 2) return toast.error('CSV is empty or missing data.');
+
+            // Validate Headers (check first row)
+            const expectedHeaders = ['question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_key'];
+            const actualHeaders = parsedRows[0].map(h => h.toLowerCase().replace(/["']/g, ''));
+            
+            // Basic header check
+            const hasValidHeaders = expectedHeaders.every((h, i) => actualHeaders[i] === h);
+            if (!hasValidHeaders) {
+                return toast.error('Invalid CSV format. Please download the template and try again.');
             }
 
             const questions = [];
-            for (let i = 0; i < rows.length; i++) {
-                // Assuming format: Question, OptA, OptB, OptC, OptD, CorrectKey
-                // Use a regex to split by comma but ignore commas inside quotes
-                const cols = rows[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
-                if (cols && cols.length >= 6) {
-                    questions.push({
-                        question_text: cols[0].replace(/^"|"$/g, ''),
-                        option_a: cols[1].replace(/^"|"$/g, ''),
-                        option_b: cols[2].replace(/^"|"$/g, ''),
-                        option_c: cols[3].replace(/^"|"$/g, ''),
-                        option_d: cols[4].replace(/^"|"$/g, ''),
-                        correct_key: cols[5].replace(/^"|"$/g, '').toUpperCase()
-                    });
+            // Loop through rows skipping the header
+            for (let i = 1; i < parsedRows.length; i++) {
+                const cols = parsedRows[i];
+                // Skip empty rows
+                if (cols.length === 0 || (cols.length === 1 && cols[0] === '')) continue; 
+
+                if (cols.length < 6) {
+                    return toast.error(`Row ${i + 1} is missing columns. Ensure you have 6 columns.`);
                 }
+
+                questions.push({
+                    question_text: cols[0],
+                    option_a: cols[1],
+                    option_b: cols[2],
+                    option_c: cols[3],
+                    option_d: cols[4],
+                    correct_key: cols[5].toUpperCase()
+                });
             }
 
-            if (questions.length === 0) return toast.error('No valid rows found. Check your CSV format.');
+            if (questions.length === 0) return toast.error('No valid questions found.');
 
+            // Send to Backend
             try {
-                await api('questions', 'bulk_import_questions', { 
+                const btn = event.target; // get the button that triggered this
+                btn.disabled = true;
+                btn.textContent = 'Importing...';
+
+                const res = await api('questions', 'bulk_import_questions', { 
                     method: 'POST', 
                     body: { exam_id: parseInt(examId), questions: questions } 
                 });
-                toast.success(`Successfully imported ${questions.length} questions!`);
+                
+                toast.success(res.message);
                 setTimeout(() => location.reload(), 2000);
             } catch (err) {
                 toast.error(err.message || 'Bulk import failed.');
+                event.target.disabled = false;
+                event.target.textContent = 'Upload & Import';
             }
         };
 

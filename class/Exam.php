@@ -139,7 +139,8 @@ class Exam extends Database {
         if (!$exam) throw new Exception('Exam not found', 404);
 
         $actualQuestions = (int)$this->fetchValue("SELECT COUNT(*) FROM exam_questions WHERE exam_id = ?", [$id]);
-        if ($actualQuestions !== (int)$exam['question_count']) {
+        // if ($actualQuestions !== (int)$exam['question_count']) {
+        if ($actualQuestions < (int)$exam['question_count']) {
             throw new Exception("Cannot publish. Exam requires {$exam['question_count']} questions, but only {$actualQuestions} exist.", 400);
         }
 
